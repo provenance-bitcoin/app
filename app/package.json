@@ -1,0 +1,8 @@
+{
+  "name": "provenance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Provenance by House of Bitcoin: BTC explorer and purity assay",
+  "scripts": { "tauri": "tauri" },
+  "devDependencies": { "@tauri-apps/cli": "^2" }
+}

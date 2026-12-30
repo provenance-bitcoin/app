@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Provenance</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="live.css">
+</head>
+<body>
+<div id="splash" aria-hidden="true">
+  <canvas id="splashcv"></canvas>
+  <div class="mark"><b>Provenance</b><small>House of Bitcoin</small><i></i></div>
+</div>
+<div id="app">
+  <aside id="rail">
+    <div class="brand">
+      <canvas class="logo" id="logo" width="52" height="52" aria-hidden="true"></canvas>
+      <div><b>Provenance</b><small>House of Bitcoin</small></div>
+    </div>
+    <nav id="nav"></nav>
+    <div id="conn"></div>
+  </aside>
+  <section id="main">
+    <div id="bar">
+      <button class="ibtn" id="back" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <form id="search" autocomplete="off" spellcheck="false">
+        <input id="q" placeholder="Search a block height or hash, a transaction, an address, or txid:vout" aria-label="Search">
+        <kbd>Ctrl K</kbd>
+      </form>
+      <button class="ibtn" id="theme" title="Light or dark" aria-label="Toggle light or dark theme"></button>
+    </div>
+    <div id="view"></div>
+  </section>
+</div>
+<script src="liquid.js"></script>
+<script src="brand.js"></script>
+<script src="export.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

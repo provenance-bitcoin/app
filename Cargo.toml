@@ -1,0 +1,18 @@
+[package]
+name = "provenance"
+version = "0.1.0"
+edition = "2021"
+description = "House of Bitcoin - Provenance: a BTC purity assay with a zero-knowledge local mode"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+
+[[bin]]
+name = "hob"
+path = "src/main.rs"
+
+[dependencies]
+pgp = { version = "0.23", default-features = false }
