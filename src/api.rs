@@ -228,6 +228,10 @@ impl Api {
                     ("publisher", Json::s(&f.publisher)),
                     ("version", Json::s(&snapshot::load_state(&self.dir).version)),
                     ("key", Json::s(snapshot::PUBLISHER_FINGERPRINT)),
+                    (
+                        "datasets",
+                        Json::Arr(f.sources().iter().map(|(name, n)| obj(vec![("label", Json::s(name)), ("entries", num(*n as u64))])).collect()),
+                    ),
                 ]);
                 match self.source.lock().unwrap().as_ref() {
                     Some(s) => {
@@ -463,7 +467,7 @@ impl Api {
                 Ok(Json::Bool(true))
             }
             "save_binary" => {
-                let path = checked_save_path(arg(a, "path"), &["xlsx", "docx"])?;
+                let path = checked_save_path(arg(a, "path"), &["xlsx", "docx", "pdf"])?;
                 let data = arg(a, "data");
                 if data.len() > 64 * 1024 * 1024 {
                     return Err("file too large".into());

@@ -52,7 +52,8 @@ function zip(files) {
 const verification = (m) => [
   ["Record fingerprint (SHA-256)", m.fingerprint],
   ["Created (UTC)", m.created],
-  ["Taint list", m.list.count ? m.list.count + " addresses" + (m.list.version ? " · signed snapshot " + m.list.version : " · unsigned or local list") : "none loaded"],
+  ["Screening list", m.list.count ? m.list.count + (m.list.count === 1 ? " address" : " addresses") + (m.list.version ? " · signed snapshot " + m.list.version : " · unsigned or local list") : "none loaded"],
+  ["List published", m.list.generated || "date not stated"],
   ["List Merkle root", m.list.root || "none"],
   ...(m.list.version ? [["List publisher key", m.list.key]] : []),
   ["How to verify", "Export the matching record file (.json) and run: shasum -a 256 <file>. The result must equal the fingerprint above. A fingerprint shows the record is unchanged; it is not a signature."],
@@ -88,9 +89,10 @@ function xlsx(m) {
   add([]);
   const pairs = (title, list) => {
     add([title], 4, 22, 1);
-    for (const [k, v] of list) add([k, plain(v)], 6, plain(v).length > 90 ? 48 : 0, 2);
+    for (const [k, v] of list) add([k, v], 6, plain(v).length > 90 ? 48 : 0, 2);
     add([]);
   };
+  if (m.banner) pairs("Result", [[m.banner.label, m.banner.title], ["Detail", m.banner.detail || ""]]);
   pairs("Summary", m.summary);
   for (const t of m.tables) {
     add([t.title], 4, 22, 1);
@@ -147,9 +149,10 @@ function docx(m) {
     logo,
     para(m.kind, { size: 34, after: 40 }),
     para(m.subject, { font: HOB.mono, size: 18, color: HOB.muted }),
+    ...(m.banner ? [para(m.banner.label.toUpperCase() + ": " + m.banner.title, { size: 28, bold: true, before: 200, keep: true }), para(m.banner.detail || "", { color: HOB.muted })] : []),
     heading("Summary"),
     table(null, m.summary.map(([k, v]) => [k, plain(v)]), [2900, TOTAL - 2900]),
-    ...m.tables.flatMap((t) => [heading(t.title), t.rows.length ? table(t.columns, t.rows, widthsFor(t.columns.length)) : para("None")]),
+    ...m.tables.flatMap((t) => [heading(t.title), t.rows.length ? table(t.columns, t.rows, t.widths ? t.widths.map((w) => Math.floor(TOTAL * w)) : widthsFor(t.columns.length)) : para("None")]),
     ...(m.notes.length ? [heading("Notes"), ...m.notes.map((n) => para(n))] : []),
     heading("Verification"),
     table(null, verification(m), [2900, TOTAL - 2900]),
@@ -176,7 +179,7 @@ function docx(m) {
 }
 
 async function seal(model, list) {
-  const data = { format: "hob-record-1", publisher: "House of Bitcoin", created: new Date().toISOString(), kind: model.kind, subject: model.subject, summary: model.summary, tables: model.tables, notes: model.notes || [], list: { count: list.count || 0, root: list.root || "", version: list.version || "", key: list.key || "" } };
+  const data = { format: "hob-record-1", publisher: "House of Bitcoin", created: new Date().toISOString(), kind: model.kind, subject: model.subject, summary: model.summary, tables: model.tables, notes: model.notes || [], ...(model.banner ? { banner: model.banner } : {}), list: { generated: list.generated || "", count: list.count || 0, root: list.root || "", version: list.version || "", key: list.key || "" } };
   const text = JSON.stringify(data, null, 2) + "\n";
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return { model: { ...data, fingerprint: Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("") }, text };
@@ -196,19 +199,26 @@ async function saveBytes(name, ext, bytes) {
 }
 
 function exportBar(build) {
-  let sealed = null;
-  const run = (ext) => async () => {
+  let sealed = null, content = "";
+  const run = (ext) => async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
     try {
-      sealed = sealed || (await seal(build(), S.status.taint_list || {}));
+      const model = build();
+      if (!model) return;
+      const now = JSON.stringify([model, S.status.taint_list || {}]);
+      if (now !== content) { sealed = await seal(model, S.status.taint_list || {}); content = now; }
       const name = "house-of-bitcoin-" + sealed.model.kind.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + sealed.model.fingerprint.slice(0, 8) + "." + ext;
       if (ext === "json") return await saveText("Record", name, "json", sealed.text);
-      await saveBytes(name, ext, ext === "xlsx" ? xlsx(sealed.model) : docx(sealed.model));
-    } catch (e) { toast(e.message); }
+      await saveBytes(name, ext, ext === "pdf" ? await pdf(sealed.model) : ext === "xlsx" ? xlsx(sealed.model) : docx(sealed.model));
+    } catch (err) { toast(err.message); }
+    finally { button.disabled = false; }
   };
   return h("div", { class: "export-bar" }, h("span", { text: "Export" }),
-    h("button", { class: "btn", text: "Document", onclick: run("docx") }),
+    h("button", { class: "btn gold", text: "PDF report", onclick: run("pdf") }),
+    h("button", { class: "btn", text: "Word", onclick: run("docx") }),
     h("button", { class: "btn", text: "Spreadsheet", onclick: run("xlsx") }),
-    h("button", { class: "btn", text: "Record file", onclick: run("json") }));
+    h("button", { class: "btn", title: "The exact data the fingerprint is taken from", text: "Record file", onclick: run("json") }));
 }
 
 if (typeof module !== "undefined") module.exports = { xlsx, docx, seal, btc };

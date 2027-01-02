@@ -1,8 +1,8 @@
 [package]
-name = "provenance"
+name = "hob-provenance"
 version = "0.1.0"
 edition = "2021"
-description = "House of Bitcoin - Provenance: a BTC purity assay with a zero-knowledge local mode"
+description = "House of Bitcoin - Provenance: a bitcoin purity assay with a zero-knowledge local mode"
 publish = false
 
 [profile.release]

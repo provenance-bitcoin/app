@@ -92,6 +92,20 @@ impl TaintList {
         self.entries.is_empty()
     }
 
+    /// The source lists named by the entries, with how many addresses each one contributes.
+    pub fn sources(&self) -> Vec<(String, usize)> {
+        let mut counts = std::collections::BTreeMap::new();
+        for e in &self.entries {
+            let mut names: Vec<&str> = e.source.as_deref().unwrap_or("").split(';').map(str::trim).filter(|n| !n.is_empty()).collect();
+            names.sort_unstable();
+            names.dedup();
+            for name in names {
+                *counts.entry(name.to_string()).or_insert(0) += 1;
+            }
+        }
+        counts.into_iter().collect()
+    }
+
     pub fn strip_premium(&self) -> TaintList {
         let entries = self
             .entries
@@ -177,6 +191,9 @@ impl TaintList {
     }
 
     pub fn save(&self, path: &str) -> Result<(), String> {
+        if let Some(dir) = std::path::Path::new(path).parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        }
         let tmp = format!("{path}.tmp");
         std::fs::write(&tmp, self.to_bundle_json().to_string()).map_err(|e| format!("cannot write {tmp}: {e}"))?;
         std::fs::rename(&tmp, path).map_err(|e| format!("cannot move bundle into place: {e}"))
@@ -257,6 +274,13 @@ mod tests {
         assert!(s.lookup("BC1QEXAMPLEEXAMPLEEXAMPLE0001").is_some());
         assert!(s.lookup("1examplelegacyaddress000000001").is_none());
         assert!(s.lookup("1ExampleLegacyAddress000000001").is_some());
+    }
+
+    #[test]
+    fn sources_are_counted_once_per_address() {
+        let entry = |address: &str, source: &str| TaintEntry { address: address.into(), category: "sanctions".into(), label: None, source: Some(source.into()) };
+        let list = TaintList::from_entries(vec![entry("1ExampleAddressA", "List A; Ransomwhere"), entry("1ExampleAddressB", "List A")], 0, "signed", "t");
+        assert_eq!(list.sources(), vec![("List A".to_string(), 2), ("Ransomwhere".to_string(), 1)]);
     }
 
     #[test]

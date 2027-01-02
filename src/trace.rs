@@ -376,6 +376,7 @@ impl Report {
                 ("address", Json::s(&e.address)),
                 ("category", Json::s(&e.category)),
                 ("label", Json::opt_s(&e.label)),
+                ("source", Json::opt_s(&e.source)),
             ])
         };
         let hits = self
@@ -386,6 +387,7 @@ impl Report {
                     ("address", Json::s(&h.entry.address)),
                     ("category", Json::s(&h.entry.category)),
                     ("label", Json::opt_s(&h.entry.label)),
+                    ("source", Json::opt_s(&h.entry.source)),
                     ("hops", Json::n(h.hops as f64)),
                     ("share", Json::n(h.share)),
                     ("path", Json::Arr(h.path.iter().map(|p| Json::s(p)).collect())),

@@ -78,14 +78,6 @@ async function saveText(title, name, ext, text) {
     else if (!window.__TAURI__) showText(title, text);
   } catch (e) { toast(e.message); }
 }
-async function savePdf(report) {
-  try {
-    const p = await pickPath("provenance-assay-certificate.pdf", "pdf");
-    if (p) { const r = await api("report_pdf", { path: p, report }); toast("Certificate saved. Fingerprint " + short(r.fingerprint, 10, 6), "ok"); }
-    else if (!window.__TAURI__) toast("PDF export is available in the desktop app.");
-  } catch (e) { toast(e.message); }
-}
-
 const S = { status: { connected: false, taint_list: { count: 0 } }, settings: {}, labels: {}, hist: [], cur: null, token: 0, live: [] };
 const SYNC = { state: "idle", at: null, msg: "" };
 
@@ -122,7 +114,7 @@ function paintLive() {
   p.dot.className = "beacon " + cls;
   p.title.textContent = name;
   const signed = LIVE.heartbeat ? (LIVE.signed ? "Publisher signed " : "Published ") + agoIso(LIVE.heartbeat) : "";
-  p.open.title = [signed, "Open taint list settings"].filter(Boolean).join(" · ");
+  p.open.title = [signed, "Open screening list settings"].filter(Boolean).join(" · ");
   p.now.disabled = LIVE.busy;
   p.sub.textContent = (f.count ? plural(f.count, "address") : "No list loaded") + (SYNC.at ? " · checked " + since(SYNC.at) : "");
   p.tip.textContent = LIVE.tipError ? "Node did not answer" : LIVE.tip ? "Block " + LIVE.tip.height.toLocaleString() + " · " + since(LIVE.tip.time * 1000) : "";
@@ -154,22 +146,22 @@ $("#theme").onclick = async () => {
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if ((S.settings.theme || "system") === "system") applyTheme(); });
 
 const NAV = [
+  ["screen", "Purity Check", "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3zm-3.5 9l2.5 2.5 4.5-4.5"],
   ["chain", "Explorer", "M3 7l9-4 9 4-9 4-9-4zm0 5l9 4 9-4M3 17l9 4 9-4"],
   ["graph", "Graph", "M5 6h4v4H5zM15 14h4v4h-4zM15 4h4v4h-4zM9 8l6-2M9 9l6 6"],
-  ["assay", "Assay", "M12 3l9 16H3L12 3zm0 6v5m0 3v.01"],
-  ["labels", "Labels", "M4 4h8l8 8-8 8-8-8V4zm4 3v.01"],
+  ["register", "Address Book", "M4 4h8l8 8-8 8-8-8V4zm4 3v.01"],
   ["settings", "Settings", "M4 6h16M4 12h16M4 18h16M9 4v4m6 2v4m-8 2v4"],
 ];
-const RAIL_OF = { chain: "chain", block: "chain", tx: "chain", graph: "graph", addr: "chain", assay: "assay", labels: "labels", settings: "settings" };
+const RAIL_OF = { screen: "screen", chain: "chain", block: "chain", tx: "chain", graph: "graph", addr: "chain", register: "register", settings: "settings", legal: "settings" };
 
 function drawRail() {
-  const on = S.cur ? RAIL_OF[S.cur.type] : "chain";
+  const on = S.cur ? RAIL_OF[S.cur.type] : "screen";
   const nav = $("#nav"); nav.textContent = "";
   for (const [id, name, d] of NAV) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); svg.append(p);
-    nav.append(h("button", { class: id === on ? "on" : "", onclick: () => go(id) }, svg, name));
+    nav.append(h("button", { class: [id === "screen" && "purity", id === on && "on"].filter(Boolean).join(" "), "aria-current": id === on && "page", onclick: () => go(id) }, svg, name));
   }
   const c = $("#conn"); c.textContent = "";
   c.append(LIVE.node);
@@ -290,16 +282,17 @@ $("#search").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("#q").value.trim();
   if (!q) return;
+  if (isSecret(q)) { $("#q").value = ""; return toast(SECRET_WARNING); }
   if (!S.status.connected) { toast("Connect a node first (Settings)."); return go("settings"); }
   if (/^\d{1,9}$/.test(q)) return go("block", q);
   if (/^[0-9a-fA-F]{64}:\d{1,6}$/.test(q)) { const [t, n] = q.split(":"); return go("tx", t.toLowerCase(), { vout: Number(n) }); }
   if (isHex64(q)) return /^0{8}/.test(q) ? go("block", q.toLowerCase()) : go("tx", q.toLowerCase());
-  if (/^[0-9A-Za-z]{14,120}$/.test(q)) return go("addr", q);
+  if (isAddress(q)) return go("screen", q, { run: true });
   toast("That is not a block, transaction, address or txid:vout.");
 });
 document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#q").focus(); $("#q").select(); } });
 
-const taintBadge = (f) => f && h("span", { class: "badge " + (f.category.includes("ransomware") && !f.category.includes("sanctions") ? "warn" : "bad"), title: [f.label, f.source].filter(Boolean).join(" · ") || "On the local risk list", text: f.category.includes("ransomware") && f.category.includes("sanctions") ? "sanctions + ransomware risk" : f.category === "ransomware" ? "ransomware risk" : f.category });
+const taintBadge = (f) => f && h("span", { class: "badge " + (f.category.includes("ransomware") && !f.category.includes("sanctions") ? "warn" : "bad"), title: [f.label, f.source].filter(Boolean).join(" · ") || "On the screening list", text: f.category.includes("ransomware") && f.category.includes("sanctions") ? "sanctions + ransomware risk" : f.category === "ransomware" ? "ransomware risk" : f.category });
 const stat = (k, v) => h("div", { class: "stat" }, h("span", { text: k }), h("b", { title: typeof v === "string" ? v : "" }, v));
 const link = (text, fn, cls = "") => h("button", { class: "lnk " + cls, onclick: fn, text });
 const txLink = (t, n) => link(short(t, 12, 8), () => go("tx", t, n != null ? { vout: n } : null), "mono");
@@ -425,7 +418,7 @@ function ioRow(o, kind, hl, depth, txid) {
   }
   if (kind === "out") {
     sub.append(labelEditor(labelKey("output", txid + ":" + o.n)),
-      h("button", { class: "btn sm", text: "Assay this output", onclick: () => go("assay", txid + ":" + o.n, { run: true }) }));
+      h("button", { class: "btn sm", text: "Screen this output", onclick: () => go("screen", txid + ":" + o.n, { run: true }) }));
   }
   row.append(sub, child);
   return row;
@@ -449,7 +442,7 @@ VIEWS.tx = async (w, txid, extra, live) => {
     h("div", {}, h("h1", { text: t.coinbase ? "Coinbase transaction" : "Transaction" }), h("div", { class: "mono dim sub", text: t.txid }), h("div", { style: "margin-top:6px" }, labelEditor(labelKey("tx", t.txid)))),
     h("div", { class: "row" }, h("button", { class: "btn", text: "Copy id", onclick: () => copy(t.txid) }),
       h("button", { class: "btn", text: "Explore transaction graph", onclick: () => go("graph", t.txid) }),
-      h("button", { class: "btn primary", text: "Assay this transaction", onclick: () => go("assay", t.txid, { run: true }) }))),
+      h("button", { class: "btn primary", text: "Screen this transaction", onclick: () => go("screen", t.txid, { run: true }) }))),
     h("div", { class: "grid g4" },
       stat("Status", status),
       stat("Block", t.height != null ? link(t.height.toLocaleString(), () => go("block", String(t.height))) : "—"),
@@ -484,9 +477,9 @@ VIEWS.graph = async (w, txid, _extra, live) => {
     };
     input.addEventListener("input", () => input.setCustomValidity(""));
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
-    w.append(h("div", { class: "head" }, h("div", {}, h("h1", { text: "Bitcoin transaction graph" }), h("div", { class: "dim sub", text: "Follow inputs to parent transactions and inspect outputs against your local list." }))),
+    w.append(h("div", { class: "head" }, h("div", {}, h("h1", { text: "Bitcoin transaction graph" }), h("div", { class: "dim sub", text: "Follow inputs to parent transactions and inspect outputs against your screening list." }))),
       h("div", { class: "card graph-start" }, h("h2", { text: "Open a transaction" }),
-        h("p", { class: "dim", text: "Enter a transaction ID to see its input and output relationships. Select an input to follow its parent, or an output to assay it." }),
+        h("p", { class: "dim", text: "Enter a transaction ID to see its input and output relationships. Select an input to follow its parent, or an output to screen it." }),
         h("div", { class: "row" }, input, h("button", { class: "btn primary", text: "Explore graph", onclick: open })),
         h("button", { class: "btn", style: "margin-top:12px", text: "Show one from the latest block", onclick: async (e) => {
           const b = e.currentTarget; b.disabled = true;
@@ -511,7 +504,7 @@ VIEWS.graph = async (w, txid, _extra, live) => {
       !i.coinbase && h("small", { text: "Open parent transaction →" }), taintBadge(i.taint));
     return node;
   });
-  const outputs = t.outputs.map((o) => h("button", { class: "graph-node graph-output-node", onclick: () => go("assay", t.txid + ":" + o.n, { run: true }) },
+  const outputs = t.outputs.map((o) => h("button", { class: "graph-node graph-output-node", onclick: () => go("screen", t.txid + ":" + o.n, { run: true }) },
     h("b", { text: "Output " + o.n }), h("span", { text: fmtBtc(o.value) + " BTC" }),
     o.address ? h("small", { text: short(o.address, 14, 8) }) : h("small", { text: "Non-standard script" }), taintBadge(o.taint)));
   const current = h("button", { class: "graph-node graph-current", onclick: () => go("tx", t.txid) },
@@ -520,7 +513,7 @@ VIEWS.graph = async (w, txid, _extra, live) => {
   const graph = h("div", { class: "graph-view" }, column("Inputs · prior outputs", inputs), column("Selected transaction", [current]), column("Outputs", outputs));
   w.append(h("div", { class: "head" }, h("div", {}, h("h1", { text: "Interactive transaction graph" }), h("div", { class: "mono dim sub", text: t.txid })),
     h("div", { class: "row" }, h("button", { class: "btn", text: "Open transaction", onclick: () => go("tx", t.txid) }), h("button", { class: "btn", text: "Back to Explorer", onclick: () => go("chain") }))),
-    h("p", { class: "dim", text: "Follow parent transactions toward earlier blocks. Select an output to assay its provenance. All chain lookups use the node selected in Settings." }),
+    h("p", { class: "dim", text: "Follow parent transactions toward earlier blocks. Select an output to screen it. All chain lookups use the node selected in Settings." }),
     graph);
   const drawEdges = () => {
     const box = graph.getBoundingClientRect();
@@ -556,7 +549,7 @@ VIEWS.addr = async (w, addr, _x, live) => {
   const slow = S.status.label && /Bitcoin Core/.test(S.status.label);
   w.append(h("div", { class: "head" }, h("div", {}, h("h1", { text: "Address" }), h("div", { class: "mono dim sub", text: addr }), h("div", { style: "margin-top:6px" }, labelEditor(labelKey("addr", addr)))),
     h("div", { class: "row" }, h("button", { class: "btn", text: "Copy", onclick: () => copy(addr) }),
-      h("button", { class: "btn primary", text: "Assay this address", onclick: () => go("assay", addr, { run: true }) }))));
+      h("button", { class: "btn primary", text: "Screen this address", onclick: () => go("screen", addr, { run: true }) }))));
   const box = h("div", { class: "card" }, loading(slow ? "Scanning the UTXO set. On Bitcoin Core this can take several minutes…" : "Reading unspent outputs…"));
   w.append(box);
   const a = await api("address", { address: addr });
@@ -564,133 +557,20 @@ VIEWS.addr = async (w, addr, _x, live) => {
   box.textContent = "";
   box.append(exportBar(() => ({
     kind: "Address record", subject: addr,
-    summary: [["Address", addr], ["Unspent balance", btc(a.total)], ["Unspent outputs", a.utxos.length], ["On the list", a.taint ? [a.taint.category, a.taint.label].filter(Boolean).join(": ") : "not listed"]],
+    summary: [["Address", addr], ["Unspent balance", btc(a.total)], ["Unspent outputs", a.utxos.length], ["On the screening list", a.taint ? [a.taint.category, a.taint.label].filter(Boolean).join(": ") : "not listed"]],
     tables: [{ title: "Unspent outputs", columns: ["Output", "Block", "BTC"], rows: a.utxos.map((u) => [u.txid + ":" + u.vout, u.height ?? "unconfirmed", btc(u.value)]) }],
   })));
-  if (a.taint) box.append(h("div", { class: "note bad" }, taintBadge(a.taint), " This address is on the taint list" + (a.taint.label ? ": " + a.taint.label : "") + "."));
+  if (a.taint) box.append(h("div", { class: "note bad" }, taintBadge(a.taint), " This address is on the screening list" + (a.taint.label ? ": " + a.taint.label : "") + "."));
   box.append(h("div", { class: "grid g3", style: "margin-bottom:16px" }, stat("Unspent balance", fmtBtc(a.total) + " BTC"), stat("Unspent outputs", String(a.utxos.length)), stat("Scope", "Unspent only")));
   if (!a.utxos.length) box.append(h("div", { class: "dim", text: "No unspent outputs. Spent outputs are explored by their transaction." }));
   else box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Output" }), h("th", { text: "Block" }), h("th", { class: "r", text: "Value" }), h("th", {}))),
     h("tbody", {}, a.utxos.map((u) => h("tr", {}, h("td", {}, txLink(u.txid, u.vout), ":" + u.vout), h("td", { class: "dim", text: u.height != null ? u.height.toLocaleString() : "—" }),
-      h("td", { class: "r", text: fmtBtc(u.value) + " BTC" }), h("td", { class: "r" }, h("button", { class: "btn sm", text: "Assay", onclick: () => go("assay", u.txid + ":" + u.vout, { run: true }) })))))));
+      h("td", { class: "r", text: fmtBtc(u.value) + " BTC" }), h("td", { class: "r" }, h("button", { class: "btn sm", text: "Screen", onclick: () => go("screen", u.txid + ":" + u.vout, { run: true }) })))))));
 };
 
-const EXPLAIN = {
-  pure: "No exposure to the taint list was found within the traced history.",
-  trace: "A small share of this value traces back to addresses on the taint list.",
-  tainted: "A material share of this value traces back to addresses on the taint list, or the address itself is listed.",
-  inconclusive: "The trace ended before the history could be resolved. This is not a clean result: the remainder is unexplored.",
-  unassayed: "No taint list is loaded, so nothing could be marked tainted. Load one in Settings, then assay again.",
-  empty: "Nothing to assay: there are no unspent outputs.",
-};
-
-const meter = (label, x, color) => h("div", {},
-  h("div", { class: "row", style: "justify-content:space-between" }, h("span", { class: "dim", text: label }), h("b", { style: "font-weight:500", text: pct(x) })),
-  h("div", { class: "meter" }, h("i", { style: "width:" + Math.max(0, Math.min(100, x * 100)) + "%;background:" + color })));
-
-function reportCsv(r) {
-  const q = (x) => '"' + String(x == null ? "" : x).replace(/"/g, '""') + '"';
-  const rows = [["section", "reference", "value_btc", "category_or_age", "tainted_share", "unexplored_share", "hops"].join(",")];
-  rows.push(["summary", q(r.query), (r.total_sats / 1e8).toFixed(8), q(r.verdict), r.exposure.tainted, r.exposure.unexplored, ""].join(","));
-  for (const h2 of r.hits) rows.push(["exposure", q(h2.address), "", q(h2.category), h2.share, "", h2.hops].join(","));
-  for (const u of r.utxos) rows.push(["output", q(u.txid + ":" + u.vout), (u.value_sats / 1e8).toFixed(8), q(u.age_band || ""), u.tainted, u.unknown, ""].join(","));
-  return rows.join("\n") + "\n";
-}
-
-function drawAssay(r) {
-  const wrap = h("div", { class: "stack" });
-  const cert = r.fineness != null;
-  const canvas = h("canvas");
-  const color = { pure: "var(--ok)", trace: "var(--warn)", tainted: "var(--bad)" }[r.verdict] || "var(--dim)";
-  wrap.append(h("div", { class: "verdict" }, canvas, h("div", { class: "body" },
-    h("div", {}, h("div", { class: "word", style: "color:" + color, text: r.verdict }), h("div", { class: "dim", style: "max-width:560px", text: EXPLAIN[r.verdict] || "" })),
-    h("div", { class: "fine" }, cert ? h("b", { text: r.fineness + " / 1000" }) : h("b", { class: "dim", text: "not certified" }), h("div", { class: "dim", text: cert ? r.karat.toFixed(1) + " karat · " + fmtBtc(r.total_sats) + " BTC" : fmtBtc(r.total_sats) + " BTC" })))));
-  setTimeout(() => track(window.HOBLiquid.mount(canvas, { style: "liquid", seed: 7, scale: 0.75, fill: cert ? r.fineness / 1000 : 0, loop: 14 })), 0);
-
-  const ex = r.exposure;
-  wrap.append(h("div", { class: "card" }, h("h2", { text: "Where the value comes from" }),
-    h("div", { class: "grid g3" }, meter("Tainted", ex.tainted, "var(--bad)"), meter("Unexplored", ex.unexplored, "var(--warn)"), meter("Proven back to coinbase", ex.coinbase_proven, "var(--ok)"))));
-  if (r.direct_hit) wrap.append(h("div", { class: "note bad" }, taintBadge(r.direct_hit), " This address is itself on the taint list" + (r.direct_hit.label ? ": " + r.direct_hit.label : "") + "."));
-  if (r.hits.length) wrap.append(h("div", { class: "card" }, h("h2", { text: "Exposure found" }), h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Listed address" }), h("th", { text: "Category" }), h("th", { class: "r", text: "Share of value" }), h("th", { class: "r", text: "Hops back" }), h("th", { text: "Path" }))),
-    h("tbody", {}, r.hits.map((x) => h("tr", {}, h("td", {}, addrLink(x.address)), h("td", {}, h("span", { class: "badge bad", text: x.category })), h("td", { class: "r", text: pct(x.share) }), h("td", { class: "r", text: x.hops }),
-      h("td", {}, (x.path || []).slice(0, 6).map((t, i) => [i ? " → " : "", txLink(t)]))))))));
-  if (r.utxos.length > 1 || (r.utxos[0] && r.kind === "address")) wrap.append(h("div", { class: "card" }, h("h2", { text: "Outputs assayed" }), h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Output" }), h("th", { class: "r", text: "Value" }), h("th", { text: "Age" }), h("th", { class: "r", text: "Tainted" }), h("th", { class: "r", text: "Unexplored" }))),
-    h("tbody", {}, r.utxos.map((u) => h("tr", {}, h("td", {}, txLink(u.txid, u.vout), ":" + u.vout), h("td", { class: "r", text: fmtBtc(u.value_sats) }), h("td", { class: "dim", text: u.age_band || "unknown" }), h("td", { class: "r", text: pct(u.tainted) }), h("td", { class: "r", text: pct(u.unknown) })))))));
-  for (const m of r.warnings) wrap.append(h("div", { class: "note", text: m }));
-  const t = r.trace, f = r.taint_list;
-  wrap.append(h("div", { class: "card" }, h("h2", { text: "Method" }),
-    h("div", { class: "dim", style: "line-height:1.7" },
-      "Haircut taint: each output inherits the value-weighted exposure of its inputs. An input held by an address on the taint list counts as fully exposed and stops the walk. A coinbase input is clean. Anything beyond the hop or transaction limit is reported as unexplored, never as clean. Treat the result as a risk indicator, not proof of wrongdoing."),
-    h("div", { class: "grid g2 mono dim", style: "margin-top:14px" },
-      h("div", { text: "Trace  " + t.txs_examined + " txs · depth " + t.depth_reached + "/" + t.depth_limit + (t.budget_exhausted ? " · budget reached" : "") }),
-      h("div", { text: "Source  " + r.source.label }), h("div", { text: "Privacy  " + r.source.note }),
-      h("div", { text: "Taint list  " + plural(f.count, "address") + " · root " + short(f.merkle_root, 16, 0) })),
-    h("div", { class: "row", style: "margin-top:16px" },
-      h("button", { class: "btn primary", text: "Download certificate (PDF)", onclick: () => savePdf(r) }),
-      h("button", { class: "btn", text: "Export CSV", onclick: () => saveText("Assay CSV", "provenance-assay.csv", "csv", reportCsv(r)) })),
-    exportBar(() => ({
-      kind: "Record of assay", subject: r.query,
-      summary: [["Subject", r.query], ["Verdict", r.verdict.toUpperCase()], ["Fineness", cert ? r.fineness + " / 1000" : "not certified"], ["Karat", cert ? r.karat.toFixed(1) : "not certified"], ["Value assayed", btc(r.total_sats)], ["Tainted share", pct(r.exposure.tainted)], ["Unexplored share", pct(r.exposure.unexplored)], ["Proven to coinbase", pct(r.exposure.coinbase_proven)], ["Transactions examined", t.txs_examined], ["Depth reached", t.depth_reached + " of " + t.depth_limit], ["Source", r.source.label], ["Merkle root", f.merkle_root]],
-      tables: [
-        { title: "Exposure found", columns: ["Listed address", "Category", "Share", "Hops"], rows: r.hits.map((x) => [x.address, x.category, pct(x.share), x.hops]) },
-        { title: "Outputs assayed", columns: ["Output", "BTC", "Tainted", "Unexplored"], rows: r.utxos.map((u) => [u.txid + ":" + u.vout, btc(u.value_sats), pct(u.tainted), pct(u.unknown)]) },
-      ],
-      notes: [...r.warnings, "Haircut taint model. A risk indicator, not proof of wrongdoing and not legal advice."],
-    }))));
-  return wrap;
-}
-
-VIEWS.assay = async (w, query, extra, live) => {
-  const q = h("input", { class: "in mono", placeholder: "Address, transaction id, or txid:vout", value: query || "", spellcheck: "false" });
-  const depth = h("input", { class: "in", type: "number", min: 1, max: 64, value: S.settings.depth || 12, style: "width:90px" });
-  const budget = h("input", { class: "in", type: "number", min: 10, max: 5000, value: S.settings.budget || 250, style: "width:110px" });
-  const out = h("div", { style: "margin-top:18px" });
-  const go1 = h("button", { class: "btn primary", text: "Run assay" });
-  const run = async () => {
-    clearLive(); out.textContent = "";
-    if (!S.status.connected) { out.append(errorBox("Connect a node first.")); return; }
-    if (!q.value.trim()) return;
-    go1.disabled = true;
-    out.append(pour("Tracing ancestry back toward the coinbase. Reading from " + S.status.label + "."));
-    try {
-      const r = await api("assay", { query: q.value.trim(), depth: Number(depth.value), budget: Number(budget.value) });
-      if (!live()) return;
-      clearLive(); out.textContent = ""; out.append(drawAssay(r));
-    } catch (e) { clearLive(); out.textContent = ""; out.append(errorBox(e.message)); }
-    go1.disabled = false;
-  };
-  go1.onclick = run;
-  q.addEventListener("keydown", (e) => e.key === "Enter" && run());
-  w.append(h("div", { class: "head" }, h("div", {}, h("h1", { text: "Assay" }), h("div", { class: "dim sub", text: "Weigh the history of any address, transaction or output against your taint list." }))),
-    h("div", { class: "card" }, h("label", { class: "f" }, h("span", { text: "Subject" }), q),
-      h("div", { class: "row" }, h("label", { class: "f", style: "margin:0" }, h("span", { text: "Hops back" }), depth), h("label", { class: "f", style: "margin:0" }, h("span", { text: "Transaction budget" }), budget), h("div", { style: "flex:1" }), go1)),
-    out);
-  if (S.status.connected && !(S.status.taint_list && S.status.taint_list.count)) out.before(h("div", { class: "note", style: "margin-top:16px" }, "No taint list is loaded, so results will read ", h("b", { text: "unassayed" }), ". Load one in ", link("Settings", () => go("settings", "taint")), "."));
-  if (extra && extra.run) run();
-};
-
-VIEWS.labels = async (w) => {
-  await refreshLabels();
-  const keys = Object.keys(S.labels);
-  const exp = (cmd, title, name, ext) => async () => { try { saveText(title, name, ext, await api(cmd)); } catch (e) { toast(e.message); } };
-  w.append(h("div", { class: "head" }, h("div", {}, h("h1", { text: "Labels" }), h("div", { class: "dim sub", text: "Business meaning for transactions, outputs and addresses. Stored only on this computer." })),
-    h("div", { class: "row" },
-      h("button", { class: "btn", text: "Export CSV", onclick: exp("labels_csv", "Labels CSV", "provenance-labels.csv", "csv") }),
-      h("button", { class: "btn", text: "Export BIP-329", onclick: exp("labels_export", "BIP-329 labels (private notes not included)", "provenance-labels.jsonl", "jsonl") }))));
-  if (!keys.length) { w.append(h("div", { class: "empty" }, h("p", { text: "No labels yet. Open any transaction, output or address and choose “+ label”." }))); return; }
-  w.append(exportBar(() => ({
-    kind: "Label register", subject: "All labels",
-    summary: [["Labelled items", keys.length]],
-    tables: [{ title: "Labels", columns: ["Type", "Reference", "Label"], rows: keys.filter((k) => S.labels[k].label).map((k) => [k.slice(0, k.indexOf(":")), k.slice(k.indexOf(":") + 1), S.labels[k].label]) }],
-    notes: ["Private notes are never exported."],
-  })));
-  w.append(h("div", { class: "card" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Type" }), h("th", { text: "Item" }), h("th", { text: "Label" }), h("th", { text: "Note" }))),
-    h("tbody", {}, keys.map((k) => {
-      const [kind, ...rest] = k.split(":"), ref = rest.join(":"), e = S.labels[k];
-      const open = kind === "tx" ? () => go("tx", ref) : kind === "addr" ? () => go("addr", ref) : () => go("tx", ref.split(":")[0], { vout: Number(ref.split(":")[1]) });
-      return h("tr", {}, h("td", { class: "dim", text: kind }), h("td", {}, link(short(ref, 16, 10), open, "mono")), h("td", { text: e.label }), h("td", { class: "dim", text: e.note }));
-    })))));
-};
+VIEWS.screen = viewScreen;
+VIEWS.register = viewRegister;
+VIEWS.legal = viewLegal;
 
 function nodeCard() {
   const s = S.settings; let kind = s.kind || "explorer";
@@ -747,7 +627,7 @@ function taintCard() {
     try { const text = await x.text(); const r = await api("taint_import", { text, name: x.name }); toast("Imported " + plural(r.count, "address") + " (" + r.skipped + " lines skipped).", "ok"); await refreshStatus(); setSync("synced"); render(); }
     catch (e) { toast(e.message); }
   };
-  return h("div", { class: "card", id: "taintcard" }, h("h2", { text: "Taint list" }),
+  return h("div", { class: "card", id: "taintcard" }, h("h2", { text: "Screening list" }),
     h("p", { class: "dim", style: "margin-top:0", text: "The list is downloaded to this computer. Every search runs locally against it, so what you look up is never sent back." }),
     h("div", { class: "grid g4", style: "margin-bottom:14px" }, stat("Addresses", (f.count || 0).toLocaleString()), stat("Tier", f.tier || "none"), stat("Publisher", f.publisher || "none"), stat("Generated", f.generated ? agoIso(f.generated) : "never")),
     h("div", { class: "mono faint", style: "margin-bottom:16px;word-break:break-all", text: f.root && f.count ? "Merkle root  " + f.root : "No list loaded." }),
@@ -771,7 +651,8 @@ function appearanceCard() {
 VIEWS.settings = async (w, focus) => {
   await refreshStatus();
   w.append(h("div", { class: "head" }, h("div", {}, h("h1", { text: "Settings" }), h("div", { class: "dim sub", text: "Provenance only reads the blockchain. It never creates, signs or broadcasts anything." }))),
-    h("div", { class: "grid g2", style: "align-items:start" }, h("div", { class: "stack" }, nodeCard(), appearanceCard()), taintCard()));
+    h("div", { class: "grid g2", style: "align-items:start" }, h("div", { class: "stack" }, nodeCard(), appearanceCard()), taintCard()),
+    h("p", { class: "fineprint" }, link("Legal and privacy", () => go("legal"))));
   if (focus === "taint") setTimeout(() => { const c = $("#taintcard"); if (c) c.scrollIntoView({ block: "start" }); }, 0);
 };
 
@@ -786,6 +667,11 @@ async function connect(p) {
 
 (async function start() {
   const started = Date.now();
+  if (typeof BRAND !== "undefined") {
+    for (const [family, data, weight] of [["HOB Sans", BRAND.regular, "400"], ["HOB Sans", BRAND.bold, "600 800"], ["HOB Mono", BRAND.mono, "400"]]) {
+      try { document.fonts.add(await new FontFace(family, unbase64(data), { weight }).load()); } catch (_) { /* system fonts are used instead */ }
+    }
+  }
   const splash = window.HOBLiquid ? window.HOBLiquid.mount($("#splashcv"), { style: "marble", seed: 7, scale: 0.5, loop: 20 }) : null;
   const logo = window.HOBLiquid ? window.HOBLiquid.mount($("#logo"), { style: "liquid", seed: 3, scale: 1, loop: 10 }) : null;
   void logo;
@@ -793,7 +679,7 @@ async function connect(p) {
   applyTheme();
   await refreshLabels();
   await refreshStatus();
-  S.cur = { type: "chain" }; S.hist = [S.cur];
+  S.cur = { type: "screen" }; S.hist = [S.cur];
   let failed = null;
   try { await connect({ kind: S.settings.kind, rpc_url: S.settings.rpc_url || "", cookie: S.settings.cookie || "", esplora_url: S.settings.esplora_url || "" }); }
   catch (e) { failed = e.message; S.cur = { type: "settings" }; S.hist = [S.cur]; }
