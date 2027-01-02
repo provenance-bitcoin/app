@@ -1,53 +1,82 @@
 # Provenance
 
-**By House of Bitcoin.** A bitcoin explorer and purity assay for people who need to know where their coins have been.
+Trace any Bitcoin address, transaction or output back toward its coinbase, screen it against sanctions and ransomware addresses, and export a report.
 
-Read-only. It never creates, signs or broadcasts a transaction. Searches stay on your machine.
+**Version 0.1.1.** Mainnet. Read-only: it never creates, signs or broadcasts a transaction, and never asks for a private key or seed phrase.
 
-- **Explore** blocks, transactions and addresses, and trace any input back toward the coinbase that minted it.
-- **Assay** an address, transaction or output against a taint list: a fineness out of 1000 and a karat figure, with every exposure shown.
-- **Certify**: export an assay as a PDF certificate (with a SHA-256 fingerprint of the data), CSV or JSON.
-- **Label** transactions, outputs and addresses; export them as BIP-329.
-- **Stay current**: the app checks for the latest taint list and verifies it against its Merkle root before using it.
+[Website](https://provenancebitcoin.com) · [Download](https://github.com/provenance-bitcoin/app/releases/latest) · [Legal & privacy](https://houseofbitcoin.com/legal)
 
-Open source so it can be verified. The taint list itself (the vault) is House of Bitcoin's data and is not in this repository.
+- **Purity Check**: screen an address, transaction or output, or up to 100 addresses in one run.
+- **Explore** blocks, transactions and addresses, and follow inputs in the transaction graph.
+- **Address Book**: label addresses, re-screen them together and produce a statement of funds.
+- **Export** PDF, Word and spreadsheet reports, CSV, a JSON record file with a SHA-256 fingerprint, and BIP-329 labels.
+- **Stay current**: list updates are checked against House of Bitcoin's signature before use.
 
 ## Install
 
-Download the installer for your system from the Releases page. Nothing else is needed.
+Download the file for your system from [Releases](https://github.com/provenance-bitcoin/app/releases/latest). HTTPS connections use the system `curl`.
 
-On first launch the app connects to the House of Bitcoin explorer and downloads the free taint list. Choose **Settings** to use your own Bitcoin Core node instead, which makes every lookup private to your machine.
+Check the download against `SHA256SUMS`, and check that file's signature:
+
+```
+gpg --import provenance-release-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+```
+
+The key is at <https://provenancebitcoin.com/provenance-release-key.asc>. Primary key fingerprint:
+
+```
+CD25 8049 8E31 17E6 D9CB  0720 C7BD E574 3EDE 1667
+```
+
+On first launch the app connects to the House of Bitcoin node (`node.houseofbitcoin.org`) and downloads the public list. Open **Settings** to use your own instead.
 
 ## Privacy
 
-| Node | Who can see your searches |
-|---|---|
-| Your own Bitcoin Core | nobody |
-| Your own electrs / Esplora | nobody |
-| House of Bitcoin explorer (default) | House of Bitcoin, which does not log queries |
-| A public explorer | that explorer's operator |
+Most people don't run a node, so the app works out of the box with the House of Bitcoin public node. If you don't want your lookups leaving your device, connect your own node on the same machine.
 
-The app shows the real answer for the node you are connected to, derived from the address. The taint list is downloaded; matching happens locally, so the list never learns what you looked up.
+| Node | Who receives your lookups |
+|---|---|
+| House of Bitcoin public node (default) | House of Bitcoin and its infrastructure providers |
+| Your own node on this machine | nobody else |
+
+Matching against the list always happens on your computer. See the [privacy notice](https://houseofbitcoin.com/legal#privacy).
 
 ## Using your own node
 
-Bitcoin Core 25 or newer, unpruned, with `txindex=1` and `server=1`. Core has no address index, so an address search is a UTXO scan that can take minutes; transaction and output lookups are fast. For fast address search, run an Esplora-compatible indexer (electrs) beside Core and choose **Explorer** in Settings.
+Bitcoin Core 25 or newer, unpruned, with `server=1` and `txindex=1`. Core has no address index, so an address search scans the UTXO set and can take minutes. For fast address search, run an Esplora-compatible indexer beside Core and choose **Explorer** in Settings.
 
-## How the assay works
+## Results
 
-Haircut taint. Each output inherits the value-weighted exposure of its inputs. An input held by a listed address counts as fully exposed and ends that branch. A coinbase input is clean. Anything beyond the hop or transaction limit is reported as **unexplored**, never as clean.
+| Result | Meaning |
+|---|---|
+| **Direct match** | the subject, or an address holding these funds, is on the list |
+| **Exposure** | some of the traced value comes from, or goes to, a listed address |
+| **No findings** | nothing matched within the history traced |
+| **Not assessed** | no list, a list not confirmed within 72 hours, nothing to trace, or too much history untraced |
 
-Verdicts: `pure`, `trace` (under 10% exposed), `tainted` (10% or more, or the address itself is listed), `inconclusive`, `unassayed` (no list loaded), `empty`. A fineness is only certified when the verdict supports a number.
+The list covers addresses from public sanctions lists and [Ransomwhere](https://ransomwhe.re/). It does not cover every theft, scam or illicit service.
 
-It is a risk indicator, not proof of wrongdoing, and not legal advice. A listed address is only as good as the list.
+Tracing is proportional (haircut): each output inherits the value-weighted exposure of its inputs. An input from a listed address counts as fully exposed and ends that branch. History beyond the hop or transaction limit is untraced. An address check covers unspent outputs only, the 25 largest.
 
-## Publishing the taint list
+## Important
 
-See [docs/taint-list-format.md](docs/taint-list-format.md): the CSV format, how to build and serve the bundle, the endpoints, and the TLS proxy.
+A result is a risk indicator based on one list at one moment. No findings does not mean coins are clean or lawful, and a match is not proof of wrongdoing. This is not financial, legal, tax or compliance advice, and not a sanctions screening service. Do not rely on it to meet a legal or regulatory obligation. Full terms: <https://houseofbitcoin.com/legal>.
+
+## Command line
+
+```
+hob check <address|txid|txid:vout> [--rpc-url URL --rpc-cookie PATH | --esplora-url URL] [--json]
+hob taint import list.csv --out taint-list.json
+hob taint info
+hob serve --taint-list taint-list.json --esplora-url http://127.0.0.1:3000
+```
+
+`hob check` uses the House of Bitcoin node unless you pass another, and reads the list in `~/.hob/taint-list.json`.
 
 ## Build from source
 
-You only need this to develop or to build your own copy.
+Needs Rust and Node. Windows needs the Visual Studio C++ build tools; macOS needs `xcode-select --install`; Linux needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
 
 ```
 cargo test                     # engine
@@ -57,25 +86,7 @@ npx tauri icon icon-source.png
 npx tauri dev                  # run the app
 ```
 
-Needs Rust and Node. Windows needs the Visual Studio C++ build tools; macOS needs `xcode-select --install`; Linux needs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`.
-
-To develop the interface in a browser without the desktop shell:
-
-```
-cargo run --example devbridge -- app/ui 8790
-```
-
-Releases are built by GitHub Actions (`.github/workflows/release.yml`) for Windows, macOS and Linux. Run the workflow from the Actions tab, or push a tag such as `v1.0.0` to also create a draft release. Unsigned builds show an "unidentified developer" warning until signing certificates are added.
-
-## Command line
-
-```
-hob check <address|txid|txid:vout> [--rpc-url URL --rpc-cookie PATH | --esplora-url URL] [--json]
-hob sync --from https://api.houseofbitcoin.com [--token T] [--pin-root HEX]
-hob taint import vault.csv --out taint-list.json --tier premium
-hob taint info
-hob serve --taint-list taint-list.json --esplora-url http://127.0.0.1:3000
-```
+Releases are built by running the `build` workflow (`.github/workflows/main.yml`) from the Actions tab.
 
 ## Layout
 
@@ -83,26 +94,12 @@ hob serve --taint-list taint-list.json --esplora-url http://127.0.0.1:3000
 src/            engine: trace, taint list, node clients, API, PDF, sync, server
 app/ui/         interface (HTML, CSS, JS; no build step)
 app/src-tauri/  desktop shell (Tauri)
-examples/       browser development bridge
-docs/           taint list format and publishing
 ```
 
 ## Security
 
-- Core RPC credentials come from a cookie file or environment variables; HTTPS to Core is refused (use a tunnel).
-- Inputs are validated before they reach a node; the interface builds its DOM with `textContent` only, so nothing from a node or a list can inject markup.
-- The cloud server never writes a query, address or txid to disk or logs. Bearer tokens are compared in constant time and passed to `curl` over stdin, not on the command line.
-- Settings and labels are stored in `~/.hob/` with owner-only permissions.
-- HTTPS is done through the system `curl` rather than hand-written TLS.
+Please report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
-## Known limits
+## Licence and credits
 
-- Taint lists are not yet digitally signed. Authenticity today is the Merkle root plus pinning.
-- Address search covers unspent outputs only. There is no address clustering or change-address heuristic.
-- One taint model (haircut). Poison and FIFO give different numbers for mixed outputs.
-- The Core and Esplora clients were tested against mock servers that speak the documented formats, not a live mainnet node.
-- PDF certificates are fingerprinted, not digitally signed.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
+Code: MIT, see [LICENSE](LICENSE). The licence covers the code, not the list data or the House of Bitcoin name and logos. Data credits: [NOTICE.md](NOTICE.md).
